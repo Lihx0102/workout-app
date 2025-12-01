@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>训练打卡</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#4a6cf7" />
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      margin: 0; padding: 16px;
+      background: #f5f7fb; color: #333;
+    }
+    h1 { text-align: center; margin: 4px 0 6px; font-size: 20px; }
+    .subtitle { text-align: center; font-size: 12px; margin-bottom: 14px; color: #666; }
+    .container { max-width: 980px; margin: 0 auto; }
+
+    .top-bar {
+      display: flex; flex-wrap: wrap; gap: 10px;
+      font-size: 12px; margin-bottom: 12px;
+      align-items: center;
+    }
+    .top-bar label {
+      display: flex; align-items: center; gap: 4px;
+      background: #fff; padding: 6px 8px; border-radius: 10px;
+      border: 1px solid #e1e4ee;
+    }
+    .top-bar input[type="month"],
+    .top-bar input[type="text"] {
+      border: none; outline: none; font-size: 12px;
+    }
+
+    .sessions {
+      display: grid; grid-template-columns: 1fr; gap: 12px;
+    }
+    @media (min-width: 900px) {
+      .sessions { grid-template-columns: 1fr 1fr 1fr; }
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      padding: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      border: 1px solid #e1e4ee;
+    }
+    .card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 6px;
+    }
+    .card-title { font-size: 14px; font-weight: 600; }
+    .date-box { display: flex; gap: 4px; align-items: center; font-size: 11px; }
+    .date-box input[type="date"] {
+      border-radius: 8px; border: 1px solid #ccc;
+      padding: 2px 4px; font-size: 11px;
+    }
+    .weekday-label { color: #777; min-width: 32px; text-align: right; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }
+    th, td { border: 1px solid #e2e5ef; padding: 4px 3px; text-align: center; }
+    th { background: #f0f3ff; font-weight: 600; }
+    td.exercise-name { text-align: left; font-weight: 500; }
+
+    input[type="number"],
+    input[type="text"] {
+      width: 100%; font-size: 11px;
+      border-radius: 6px; border: 1px solid #ccc;
+      padding: 2px 3px;
+    }
+    input[type="checkbox"] { transform: scale(1.1); }
+
+    .section-title {
+      margin-top: 6px; margin-bottom: 2px;
+      font-size: 12px; font-weight: 600;
+    }
+    .row {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      font-size: 11px; align-items: center;
+    }
+    .note { font-size: 10px; color: #888; margin-top: 2px; }
+
+    .footer-note {
+      margin-top: 10px; font-size: 11px;
+      text-align: right; color: #777;
+    }
+
+    button {
+      border-radius: 999px;
+      border: none;
+      padding: 6px 12px;
+      font-size: 12px;
+      background: #4a6cf7;
+      color: #fff;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>训练打卡</h1>
+    <div class="subtitle">深蹲 · 腿推 · 坐姿划船 · 轻卧推 · 有氧 15 分钟 · 回家平板支撑（自动保存）</div>
+
+    <div class="top-bar">
+      <label>本月
+        <input type="month" class="autosave" data-id="month">
+      </label>
+      <label>本周
+        <input type="text" class="autosave" data-id="week" placeholder="如：第 1 周">
+      </label>
+      <label>备注
+        <input type="text" class="autosave" data-id="note" placeholder="中午训练，上肢减脂，下肢增肌">
+      </label>
+      <button type="button" id="clear-btn">清空本页数据</button>
+    </div>
+
+    <div class="sessions" id="sessions"></div>
+
+    <div class="footer-note">
+      小提示：每周三练，坚持 4～8 周，体脂和线条都会有明显变化。
+    </div>
+  </div>
+
+  <script>
+    // ==== 生成 3 个训练卡片 ====
+    const sessionsEl = document.getElementById("sessions");
+    const exercises = [
+      { name: "深蹲",   defaultSets: 3, defaultReps: 12 },
+      { name: "腿推",   defaultSets: 3, defaultReps: 15 },
+      { name: "坐姿划船", defaultSets: 3, defaultReps: 12 },
+      { name: "轻卧推", defaultSets: 2, defaultReps: 10 }
+    ];
+
+    function createSessionCard(index) {
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const header = document.createElement("div");
+      header.className = "card-header";
+      header.innerHTML = `
+        <div class="card-title">训练 ${index}</div>
+        <div class="date-box">
+          <input type="date" class="autosave date-input" data-id="s${index}-date">
+          <span class="weekday-label" data-weekday="s${index}-weekday"></span>
+        </div>
+      `;
+      card.appendChild(header);
+
+      // 力量训练表格
+      const table = document.createElement("table");
+      table.innerHTML = `
+        <thead>
+          <tr>
+            <th>动作</th>
+            <th>组数</th>
+            <th>次数</th>
+            <th>重量(kg)</th>
+            <th>完成</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${exercises.map((ex, idx) => `
+            <tr>
+              <td class="exercise-name">${ex.name}</td>
+              <td><input type="number" class="autosave" min="1" value="${ex.defaultSets}"
+                         data-id="s${index}-r${idx}-set"></td>
+              <td><input type="number" class="autosave" min="1" value="${ex.defaultReps}"
+                         data-id="s${index}-r${idx}-rep"></td>
+              <td><input type="number" class="autosave" step="0.5" min="0"
+                         data-id="s${index}-r${idx}-kg"></td>
+              <td><input type="checkbox" class="autosave"
+                         data-id="s${index}-r${idx}-done"></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      `;
+      card.appendChild(table);
+
+      // 有氧
+      const cardioTitle = document.createElement("div");
+      cardioTitle.className = "section-title";
+      cardioTitle.textContent = "有氧（健身房）";
+      card.appendChild(cardioTitle);
+
+      const cardioRow = document.createElement("div");
+      cardioRow.className = "row";
+      cardioRow.innerHTML = `
+        <span>器械：</span>
+        <input type="text" class="autosave" placeholder="椭圆机 / 跑步机 / 单车"
+               data-id="s${index}-cardio-machine">
+        <span>时间：</span>
+        <input type="number" class="autosave" value="15" min="5"
+               data-id="s${index}-cardio-time"> 分钟
+        <span>完成：</span>
+        <input type="checkbox" class="autosave" data-id="s${index}-cardio-done">
+      `;
+      card.appendChild(cardioRow);
+
+      const note = document.createElement("div");
+      note.className = "note";
+      note.textContent = "建议心率 135–150，能说话但会喘。";
+      card.appendChild(note);
+
+      // 回家平板
+      const coreTitle = document.createElement("div");
+      coreTitle.className = "section-title";
+      coreTitle.textContent = "回家平板支撑";
+      card.appendChild(coreTitle);
+
+      const coreRow = document.createElement("div");
+      coreRow.className = "row";
+      coreRow.innerHTML = `
+        <span>组数：</span>
+        <input type="number" class="autosave" value="2" min="1"
+               data-id="s${index}-core-set">
+        <span>时间/组：</span>
+        <input type="number" class="autosave" value="40" min="10"
+               data-id="s${index}-core-sec"> 秒
+        <span>完成：</span>
+        <input type="checkbox" class="autosave" data-id="s${index}-core-done">
+      `;
+      card.appendChild(coreRow);
+
+      return card;
+    }
+
+    for (let i = 1; i <= 3; i++) {
+      sessionsEl.appendChild(createSessionCard(i));
+    }
+
+    // ==== 自动保存到 localStorage ====
+    function saveValue(key, value) {
+      localStorage.setItem("workout_" + key, value);
+    }
+    function loadValue(key) {
+      return localStorage.getItem("workout_" + key);
+    }
+
+    function updateWeekdayByDateInput(input) {
+      const id = input.dataset.id;
+      const val = input.value;
+      const label = document.querySelector(`[data-weekday="${id.replace('date','weekday')}"]`);
+      if (!label) return;
+      if (!val) { label.textContent = ""; return; }
+      const d = new Date(val);
+      if (isNaN(d.getTime())) { label.textContent = ""; return; }
+      const w = ["周日","周一","周二","周三","周四","周五","周六"];
+      label.textContent = w[d.getDay()];
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const autos = document.querySelectorAll(".autosave");
+
+      autos.forEach(input => {
+        const key = input.dataset.id;
+        const saved = loadValue(key);
+        if (saved !== null) {
+          if (input.type === "checkbox") {
+            input.checked = (saved === "true");
+          } else {
+            input.value = saved;
+          }
+        }
+        if (input.type === "date") {
+          updateWeekdayByDateInput(input);
+        }
+
+        input.addEventListener("input", () => {
+          const val = input.type === "checkbox" ? input.checked : input.value;
+          saveValue(key, val);
+          if (input.type === "date") {
+            updateWeekdayByDateInput(input);
+          }
+        });
+      });
+
+      // 默认本月
+      const monthInput = document.querySelector('input[data-id="month"]');
+      if (monthInput && !monthInput.value) {
+        const today = new Date();
+        const ym = today.toISOString().slice(0,7);
+        monthInput.value = ym;
+        saveValue("month", ym);
+      }
+
+      // 清空按钮
+      document.getElementById("clear-btn").addEventListener("click", () => {
+        if (!confirm("确定清空本页训练记录吗？（不可恢复）")) return;
+        localStorage.clear();
+        location.reload();
+      });
+    });
+
+    // ==== 注册 Service Worker（支持安装 / 离线） ====
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("service-worker.js").catch(err => {
+          console.log("SW 注册失败:", err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
